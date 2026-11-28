@@ -15,7 +15,7 @@ Real name, CID, password and folder are remembered in `%APPDATA%\EuroScope-prf-e
 
 ## Download
 
-Open the latest successful [Build](../../actions/workflows/build.yml) run on `main` and download the `EuroScope-prf-editor` artifact. It contains the `.exe`.
+Download `EuroScope-prf-editor.exe` from the [latest release](../../releases/latest). A new release is published automatically on every push to `main`.
 
 ## Run from source
 
