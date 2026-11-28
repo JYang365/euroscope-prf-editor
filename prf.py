@@ -38,3 +38,62 @@ def _write(path, text):
 
 def patch_file(path, values):
     _write(path, patch_text(_read(path), values))
+
+
+HOPPIE_NAME = "TopSkyCPDLChoppieCode.txt"
+CREDENTIAL_KEYS = KEYS[:5]  # server is always AUTOMATIC, not user-entered
+
+
+def find_prfs(root):
+    found = [os.path.join(d, f) for d, _, files in os.walk(root) for f in files if f.lower().endswith(".prf")]
+    return sorted(found, key=lambda p: os.path.relpath(p, root).lower())
+
+
+def find_hoppie(prf_path, root):
+    """Nearest HOPPIE_NAME walking up from the .prf's folder to root (inclusive)."""
+    stop = os.path.normcase(os.path.abspath(root))
+    d = os.path.abspath(os.path.dirname(prf_path))
+    while True:
+        candidate = os.path.join(d, HOPPIE_NAME)
+        if os.path.isfile(candidate):
+            return candidate
+        parent = os.path.dirname(d)
+        if os.path.normcase(d) == stop or parent == d:
+            return None
+        d = parent
+
+
+def obs_callsign(text, custom):
+    """Return (callsign, warn). 2-3 letters get _OBS appended; warn when non-custom input isn't 2-3 letters."""
+    text = text.strip()
+    if custom:
+        return text, False
+    if 2 <= len(text) <= 3 and text.isascii() and text.isalpha():
+        return text.upper() + "_OBS", False
+    return text, True
+
+
+def validate(values):
+    """Return (blank keys, keys containing tab/newline, which would break the .prf's line format)."""
+    blank = [k for k in CREDENTIAL_KEYS if not values.get(k, "").strip()]
+    bad = [k for k in CREDENTIAL_KEYS if any(c in values.get(k, "") for c in "\t\r\n")]
+    return blank, bad
+
+
+def apply(prf_paths, root, values, hoppie_code):
+    """Patch every path, then write the Hoppie code to each distinct nearest Hoppie file. Returns [(path, error)]."""
+    errors = []
+    for path in prf_paths:
+        try:
+            patch_file(path, values)
+        except (OSError, UnicodeError) as e:
+            errors.append((path, str(e)))
+    code = hoppie_code.strip()
+    if code:
+        for hop in dict.fromkeys(filter(None, (find_hoppie(p, root) for p in prf_paths))):
+            try:
+                with open(hop, "w", encoding="cp1252", newline="") as f:
+                    f.write(code)
+            except (OSError, UnicodeError) as e:
+                errors.append((hop, str(e)))
+    return errors
