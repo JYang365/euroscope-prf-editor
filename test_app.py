@@ -26,31 +26,43 @@ class FileTree(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_grouped_by_folder(self):
+    def test_grouped_by_parent_folder(self):
         tree = window.tree
-        uk = "dir:UK"
         area = "dir:" + os.path.join("UK", "Area")
         self.assertEqual(tree.parent(self.paths[0]), area)
-        self.assertEqual(tree.parent(area), uk)
+        self.assertEqual(tree.parent(self.paths[1]), area)
+        self.assertEqual(tree.parent(self.paths[2]), "dir:UK")
+        self.assertEqual(tree.parent(area), "")  # one flat group per folder, not nested
         self.assertEqual(tree.parent(self.paths[3]), "")
+        self.assertTrue(tree.item(area, "text").endswith(os.path.join("UK", "Area")))
         self.assertTrue(tree.item(self.paths[0], "text").endswith("Bandbox.prf"))
+
+    def test_groups_collapsed_by_default(self):
+        self.assertFalse(window.tree.item("dir:UK", "open"))
+
+    def test_text_matches_window_size(self):
+        import tkinter.font
+        tree_font = tkinter.font.Font(font=app.ttk.Style().lookup("Prf.Treeview", "font")).actual()
+        label_font = tkinter.font.Font(font=window.status._label.cget("font")).actual()  # what CustomTkinter renders
+        self.assertEqual((tree_font["family"], tree_font["size"]), (label_font["family"], label_font["size"]))
 
     def test_all_selected_by_default(self):
         self.assertEqual(sorted(window.selected()), sorted(self.paths))
 
     def test_folder_toggle_unticks_everything_inside(self):
-        window.toggle("dir:UK")
-        self.assertEqual(window.selected(), [self.paths[3]])
-        window.toggle("dir:UK")
+        area = "dir:" + os.path.join("UK", "Area")
+        window.toggle(area)
+        self.assertEqual(sorted(window.selected()), sorted([self.paths[2], self.paths[3]]))
+        window.toggle(area)
         self.assertEqual(sorted(window.selected()), sorted(self.paths))
 
     def test_file_toggle_marks_folder_partial(self):
+        area = "dir:" + os.path.join("UK", "Area")
         window.toggle(self.paths[0])
         self.assertNotIn(self.paths[0], window.selected())
-        self.assertTrue(window.tree.item("dir:UK", "text").startswith(app.PARTIAL))
-        window.toggle("dir:UK")  # partial folder click ticks everything back
+        self.assertTrue(window.tree.item(area, "text").startswith(app.PARTIAL))
+        window.toggle(area)  # partial folder click ticks everything back
         self.assertEqual(sorted(window.selected()), sorted(self.paths))
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -107,7 +107,11 @@ class App(ctk.CTk):
         bg, fg, sel = ("#2b2b2b", "#dce4ee", "#1f538d") if dark else ("#f9f9fa", "#1a1a1a", "#3b8ed0")
         style = ttk.Style(self)
         style.theme_use("default")
-        style.configure("Prf.Treeview", background=bg, fieldbackground=bg, foreground=fg, rowheight=24, borderwidth=0)
+        # Plain ttk doesn't follow CustomTkinter's font or DPI scaling, so match them by hand.
+        scale = ctk.ScalingTracker.get_widget_scaling(self)
+        font = (ctk.CTkFont().cget("family"), -round(13 * scale))  # negative = pixels, as CustomTkinter uses
+        style.configure("Prf.Treeview", background=bg, fieldbackground=bg, foreground=fg, font=font,
+                        rowheight=round(28 * scale), borderwidth=0)
         style.map("Prf.Treeview", background=[("selected", sel)], foreground=[("selected", "white")])
 
     def scan(self):
@@ -118,18 +122,18 @@ class App(ctk.CTk):
         paths = prf.find_prfs(root) if os.path.isdir(root) else []
         if not paths:
             self.tree.insert("", "end", text="No .prf files found under this folder.")
-        # Folders first at each level, then files, both alphabetical.
-        for path in sorted(paths, key=lambda p: [(0, part.lower()) for part in os.path.relpath(os.path.dirname(p), root).split(os.sep) if part != "."] + [(1, os.path.basename(p).lower())]):
+        # One collapsed group per containing folder; files directly in the root folder come first.
+        def key(p):
+            rel = os.path.relpath(os.path.dirname(p), root)
+            return rel != ".", rel.lower(), os.path.basename(p).lower()
+        for path in sorted(paths, key=key):
             parent = ""
             rel = os.path.relpath(os.path.dirname(path), root)
             if rel != ".":
-                parts = rel.split(os.sep)
-                for i, name in enumerate(parts):
-                    iid = "dir:" + os.path.join(*parts[:i + 1])
-                    if not self.tree.exists(iid):
-                        self.tree.insert(parent, "end", iid=iid, open=True)
-                        self.names[iid] = name
-                    parent = iid
+                parent = "dir:" + rel
+                if not self.tree.exists(parent):
+                    self.tree.insert("", "end", iid=parent, open=False)
+                    self.names[parent] = rel
             self.tree.insert(parent, "end", iid=path)
             self.names[path] = os.path.basename(path)
             self.checked[path] = True
