@@ -122,18 +122,20 @@ class App(ctk.CTk):
         paths = prf.find_prfs(root) if os.path.isdir(root) else []
         if not paths:
             self.tree.insert("", "end", text="No .prf files found under this folder.")
-        # One collapsed group per containing folder; files directly in the root folder come first.
+        # Nested folders, all collapsed; at each level subfolders come before files, both alphabetical.
         def key(p):
-            rel = os.path.relpath(os.path.dirname(p), root)
-            return rel != ".", rel.lower(), os.path.basename(p).lower()
+            parts = os.path.relpath(p, root).split(os.sep)
+            return [(0, d.lower()) for d in parts[:-1]] + [(1, parts[-1].lower())]
         for path in sorted(paths, key=key):
             parent = ""
-            rel = os.path.relpath(os.path.dirname(path), root)
-            if rel != ".":
-                parent = "dir:" + rel
-                if not self.tree.exists(parent):
-                    self.tree.insert("", "end", iid=parent, open=False)
-                    self.names[parent] = rel
+            for folder in os.path.relpath(os.path.dirname(path), root).split(os.sep):
+                if folder == ".":
+                    break
+                iid = "dir:" + (os.path.join(parent[4:], folder) if parent else folder)
+                if not self.tree.exists(iid):
+                    self.tree.insert(parent, "end", iid=iid, open=False)
+                    self.names[iid] = folder
+                parent = iid
             self.tree.insert(parent, "end", iid=path)
             self.names[path] = os.path.basename(path)
             self.checked[path] = True
