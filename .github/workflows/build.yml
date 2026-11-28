@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: windows-latest
+    permissions:
+      contents: write  # to publish the release
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -22,3 +24,8 @@ jobs:
         with:
           name: EuroScope-prf-editor
           path: dist/EuroScope-prf-editor.exe
+      - name: Publish release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v1.0.${{ github.run_number }}" dist/EuroScope-prf-editor.exe --title "v1.0.${{ github.run_number }}" --target "${{ github.sha }}" --generate-notes
