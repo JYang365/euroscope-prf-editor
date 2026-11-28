@@ -6,7 +6,7 @@ A small Windows tool for VATSIM controllers. It scans your EuroScope folder for 
 
 In each selected `.prf`, it removes any existing `LastSession` lines for `realname`, `certificate`, `rating`, `callsign`, `password` and `server`, then appends a fresh block at the end. Nothing else in the file is touched, and the file's line endings are kept.
 
-- **Callsign:** typing 2–3 letters (e.g. `JY`) gives an observer callsign `JY_OBS`. Tick *Custom callsign* to use exactly what you type.
+- **Initials:** typing 2–3 letters (e.g. `JY`) gives an observer callsign `JY_OBS`. Staff can tick *Custom callsign* to use exactly what they type.
 - **Hoppie / ACARS code (optional):** written to the nearest `TopSkyCPDLChoppieCode.txt` above each selected profile. Leave it blank to leave those files alone.
 
 ## Your saved details
