@@ -92,7 +92,7 @@ class App(ctk.CTk):
         for child in self.files.winfo_children():
             child.destroy()
         self.checks = []
-        root = self.root_var.get()
+        root = self.scanned_root = self.root_var.get()  # apply always uses the folder these paths came from
         paths = prf.find_prfs(root) if os.path.isdir(root) else []
         if not paths:
             ctk.CTkLabel(self.files, text="No .prf files found under this folder.").grid(row=0, column=0, columnspan=3, pady=8)
@@ -124,16 +124,16 @@ class App(ctk.CTk):
         )
         blank, bad = prf.validate(values)
         if bad:
-            messagebox.showerror("Invalid input", "Tabs and line breaks aren't allowed in: " + ", ".join(bad))
+            messagebox.showerror("Invalid input", "Tabs, line breaks and characters EuroScope can't store aren't allowed in: " + ", ".join(bad))
             return
         if blank and not messagebox.askyesno("Blank fields", f"These fields are blank: {', '.join(blank)}\n\nApply anyway?"):
             return
         try:
             store.save_profile(dict(realname=values["realname"], cid=values["certificate"],
-                                    password=values["password"], root=self.root_var.get()))
+                                    password=values["password"], root=self.scanned_root))
         except Exception as e:  # saving the profile is a convenience; never block the apply on it
             messagebox.showwarning("Profile not saved", f"Couldn't remember your profile: {e}")
-        errors = prf.apply(selected, self.root_var.get(), values, self.hoppie.get())
+        errors = prf.apply(selected, self.scanned_root, values, self.hoppie.get())
         if errors:
             messagebox.showerror("Some files failed", "\n\n".join(f"{p}\n{e}" for p, e in errors))
         self.status.configure(text=f"Updated {len(selected) - sum(p in selected for p, _ in errors)} of {len(selected)} file(s).")

@@ -53,6 +53,12 @@ def find_hoppie(prf_path, root):
     """Nearest HOPPIE_NAME walking up from the .prf's folder to root (inclusive)."""
     stop = os.path.normcase(os.path.abspath(root))
     d = os.path.abspath(os.path.dirname(prf_path))
+    try:
+        inside = os.path.commonpath([stop, os.path.normcase(d)]) == stop
+    except ValueError:  # different drives on Windows
+        inside = False
+    if not inside:
+        return None  # never write outside the chosen folder
     while True:
         candidate = os.path.join(d, HOPPIE_NAME)
         if os.path.isfile(candidate):
@@ -74,10 +80,18 @@ def obs_callsign(text, custom):
 
 
 def validate(values):
-    """Return (blank keys, keys containing tab/newline, which would break the .prf's line format)."""
+    """Return (blank keys, keys a .prf can't hold: tab/newline would break its lines, and it's cp1252 text)."""
     blank = [k for k in CREDENTIAL_KEYS if not values.get(k, "").strip()]
-    bad = [k for k in CREDENTIAL_KEYS if any(c in values.get(k, "") for c in "\t\r\n")]
+    bad = [k for k in CREDENTIAL_KEYS if any(c in values.get(k, "") for c in "\t\r\n") or not _encodable(values.get(k, ""))]
     return blank, bad
+
+
+def _encodable(value):
+    try:
+        value.encode("cp1252")
+        return True
+    except UnicodeEncodeError:
+        return False
 
 
 def apply(prf_paths, root, values, hoppie_code):
@@ -92,8 +106,7 @@ def apply(prf_paths, root, values, hoppie_code):
     if code:
         for hop in dict.fromkeys(filter(None, (find_hoppie(p, root) for p in prf_paths))):
             try:
-                with open(hop, "w", encoding="cp1252", newline="") as f:
-                    f.write(code)
+                _write(hop, code)  # atomic, so a failed write never empties the file
             except (OSError, UnicodeError) as e:
                 errors.append((hop, str(e)))
     return errors

@@ -102,6 +102,21 @@ class Discovery(unittest.TestCase):
         touch(self.p("Other", HOPPIE_NAME))
         self.assertIsNone(find_hoppie(prf, self.root))
 
+    def test_find_hoppie_outside_root(self):
+        touch(self.p(HOPPIE_NAME))  # above both folders, so outside the chosen root
+        prf = self.p("elsewhere", "a.prf")
+        touch(prf)
+        self.assertIsNone(find_hoppie(prf, self.p("chosen")))
+
+    def test_failed_hoppie_write_keeps_file(self):
+        hop = self.p(HOPPIE_NAME)
+        touch(hop, b"OLD")
+        prf = self.p("a.prf")
+        touch(prf)
+        errors = apply([prf], self.root, V, "CODE\u0141")
+        self.assertEqual([e[0] for e in errors], [hop])
+        self.assertEqual(read(hop), b"OLD")
+
     def test_apply_writes_hoppie_once(self):
         hop = self.p("UK", HOPPIE_NAME)
         touch(hop, b"OLD\r\n")
@@ -149,6 +164,10 @@ class Fields(unittest.TestCase):
 
     def test_validate_rejects_control_chars(self):
         self.assertEqual(validate({**V, "password": "a\tb", "realname": ""}), (["realname"], ["password"]))
+
+    def test_validate_rejects_unencodable(self):
+        self.assertEqual(validate({**V, "realname": "\u0141ukasz"}), ([], ["realname"]))
+        self.assertEqual(validate({**V, "realname": "J\u00e9r\u00f4me"}), ([], []))
 
 
 if __name__ == "__main__":
