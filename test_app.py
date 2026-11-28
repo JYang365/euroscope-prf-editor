@@ -26,19 +26,20 @@ class FileTree(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_grouped_by_parent_folder(self):
+    def test_nested_folders(self):
         tree = window.tree
         area = "dir:" + os.path.join("UK", "Area")
         self.assertEqual(tree.parent(self.paths[0]), area)
-        self.assertEqual(tree.parent(self.paths[1]), area)
+        self.assertEqual(tree.parent(area), "dir:UK")  # UK > Area > Bandbox.prf
         self.assertEqual(tree.parent(self.paths[2]), "dir:UK")
-        self.assertEqual(tree.parent(area), "")  # one flat group per folder, not nested
+        self.assertEqual(tree.parent("dir:UK"), "")
         self.assertEqual(tree.parent(self.paths[3]), "")
-        self.assertTrue(tree.item(area, "text").endswith(os.path.join("UK", "Area")))
-        self.assertTrue(tree.item(self.paths[0], "text").endswith("Bandbox.prf"))
+        self.assertTrue(tree.item(area, "text").endswith(" Area"))
+        self.assertEqual(tree.get_children("dir:UK"), (area, self.paths[2]))  # subfolders before files
 
     def test_groups_collapsed_by_default(self):
         self.assertFalse(window.tree.item("dir:UK", "open"))
+        self.assertFalse(window.tree.item("dir:" + os.path.join("UK", "Area"), "open"))
 
     def test_text_matches_window_size(self):
         import tkinter.font
