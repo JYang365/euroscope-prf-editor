@@ -1,11 +1,13 @@
 """EuroScope .prf credential editor: the window. All file logic lives in prf.py and store.py."""
 import os
-from tkinter import filedialog, messagebox
+from tkinter import filedialog, messagebox, ttk
 
 import customtkinter as ctk
 
 import prf
 import store
+
+CHECKED, UNCHECKED, PARTIAL = "☑ ", "☐ ", "▣ "
 
 
 class App(ctk.CTk):
@@ -17,7 +19,7 @@ class App(ctk.CTk):
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(1, weight=1)
         profile = store.load_profile()
-        self.checks = []  # (BooleanVar, path)
+        self.checked = {}  # .prf path -> ticked
 
         # Root folder
         top = ctk.CTkFrame(self)
@@ -30,9 +32,21 @@ class App(ctk.CTk):
         ctk.CTkButton(top, text="Scan", width=80, command=self.scan).grid(row=0, column=3, padx=8)
 
         # File list
-        self.files = ctk.CTkScrollableFrame(self, label_text="Profiles to update")
-        self.files.grid(row=1, column=0, sticky="nsew", padx=12, pady=6)
-        self.files.grid_columnconfigure(2, weight=1)
+        # One ttk.Treeview instead of a CTk widget per row: CTk rows took ~10 ms each and froze the window.
+        files = ctk.CTkFrame(self)
+        files.grid(row=1, column=0, sticky="nsew", padx=12, pady=6)
+        files.grid_columnconfigure(0, weight=1)
+        files.grid_rowconfigure(1, weight=1)
+        ctk.CTkLabel(files, text="Profiles to update (click to tick or untick; a folder ticks everything inside)"
+                     ).grid(row=0, column=0, columnspan=2, sticky="w", padx=8, pady=(6, 0))
+        self._style_tree()
+        self.tree = ttk.Treeview(files, show="tree", selectmode="browse", style="Prf.Treeview")
+        self.tree.grid(row=1, column=0, sticky="nsew", padx=(8, 0), pady=8)
+        scroll = ctk.CTkScrollbar(files, command=self.tree.yview)
+        scroll.grid(row=1, column=1, sticky="ns", padx=(0, 4), pady=8)
+        self.tree.configure(yscrollcommand=scroll.set)
+        self.tree.bind("<Button-1>", self._on_click)
+        self.tree.bind("<space>", lambda _: self.toggle(self.tree.focus()))
 
         # Credentials
         form = ctk.CTkFrame(self)
@@ -45,12 +59,12 @@ class App(ctk.CTk):
         self.rating = ctk.StringVar(value="OBS")
         ctk.CTkOptionMenu(form, values=prf.RATINGS, variable=self.rating).grid(row=2, column=1, sticky="w", pady=4)
 
-        self.callsign = self._entry(form, 3, "Callsign", "")
+        self.callsign = self._entry(form, 3, "Initials", "")
         self.callsign.bind("<KeyRelease>", lambda _: self.update_callsign())
         self.preview = ctk.CTkLabel(form, text="", anchor="w")
         self.preview.grid(row=3, column=2, sticky="w", padx=8)
         self.custom = ctk.BooleanVar()
-        ctk.CTkCheckBox(form, text="Custom callsign (use exactly as typed)", variable=self.custom,
+        ctk.CTkCheckBox(form, text="Custom callsign (for staff callsigns, used exactly as typed)", variable=self.custom,
                         command=self.update_callsign).grid(row=4, column=1, sticky="w", pady=4)
         self.warning = ctk.CTkLabel(form, text="", text_color="orange", anchor="w")
         self.warning.grid(row=5, column=1, columnspan=2, sticky="w")
@@ -88,22 +102,74 @@ class App(ctk.CTk):
             self.root_var.set(os.path.normpath(folder))
             self.scan()
 
+    def _style_tree(self):
+        dark = ctk.get_appearance_mode() == "Dark"
+        bg, fg, sel = ("#2b2b2b", "#dce4ee", "#1f538d") if dark else ("#f9f9fa", "#1a1a1a", "#3b8ed0")
+        style = ttk.Style(self)
+        style.theme_use("default")
+        style.configure("Prf.Treeview", background=bg, fieldbackground=bg, foreground=fg, rowheight=24, borderwidth=0)
+        style.map("Prf.Treeview", background=[("selected", sel)], foreground=[("selected", "white")])
+
     def scan(self):
-        for child in self.files.winfo_children():
-            child.destroy()
-        self.checks = []
+        self.tree.delete(*self.tree.get_children())
+        self.checked = {}
+        self.names = {}  # tree item -> label without its tick mark
         root = self.scanned_root = self.root_var.get()  # apply always uses the folder these paths came from
         paths = prf.find_prfs(root) if os.path.isdir(root) else []
         if not paths:
-            ctk.CTkLabel(self.files, text="No .prf files found under this folder.").grid(row=0, column=0, columnspan=3, pady=8)
-        for i, path in enumerate(paths):
-            var = ctk.BooleanVar(value=True)
-            ctk.CTkCheckBox(self.files, text="", variable=var, width=24).grid(row=i, column=0, padx=(4, 0))
-            folder = os.path.relpath(os.path.dirname(path), root)
-            ctk.CTkLabel(self.files, text=folder, anchor="w").grid(row=i, column=1, sticky="w", padx=8)
-            ctk.CTkLabel(self.files, text=os.path.basename(path), anchor="w").grid(row=i, column=2, sticky="w", padx=8)
-            self.checks.append((var, path))
+            self.tree.insert("", "end", text="No .prf files found under this folder.")
+        # Folders first at each level, then files, both alphabetical.
+        for path in sorted(paths, key=lambda p: [(0, part.lower()) for part in os.path.relpath(os.path.dirname(p), root).split(os.sep) if part != "."] + [(1, os.path.basename(p).lower())]):
+            parent = ""
+            rel = os.path.relpath(os.path.dirname(path), root)
+            if rel != ".":
+                parts = rel.split(os.sep)
+                for i, name in enumerate(parts):
+                    iid = "dir:" + os.path.join(*parts[:i + 1])
+                    if not self.tree.exists(iid):
+                        self.tree.insert(parent, "end", iid=iid, open=True)
+                        self.names[iid] = name
+                    parent = iid
+            self.tree.insert(parent, "end", iid=path)
+            self.names[path] = os.path.basename(path)
+            self.checked[path] = True
+        self._refresh(self.tree.get_children())
         self.status.configure(text=f"Found {len(paths)} .prf file(s).")
+
+    def _on_click(self, event):
+        if "indicator" not in self.tree.identify_element(event.x, event.y):  # the arrow only expands/collapses
+            self.toggle(self.tree.identify_row(event.y))
+
+    def _files_under(self, iid):
+        if iid in self.checked:
+            return [iid]
+        return [f for child in self.tree.get_children(iid) for f in self._files_under(child)]
+
+    def toggle(self, iid):
+        files = self._files_under(iid) if iid else []
+        if not files:
+            return
+        tick = not all(self.checked[f] for f in files)  # a partial or empty folder ticks everything
+        for f in files:
+            self.checked[f] = tick
+        self._refresh(self.tree.get_children())
+
+    def _refresh(self, iids):
+        """Redraw tick marks; returns the state of the given items as a set of bools."""
+        states = set()
+        for iid in iids:
+            if iid in self.checked:
+                state = {self.checked[iid]}
+            else:
+                state = self._refresh(self.tree.get_children(iid))
+            mark = PARTIAL if len(state) > 1 else CHECKED if state == {True} else UNCHECKED
+            if iid in self.names:
+                self.tree.item(iid, text=mark + self.names[iid])
+            states |= state
+        return states
+
+    def selected(self):
+        return [path for path, ticked in self.checked.items() if ticked]
 
     def update_callsign(self):
         callsign, warn = prf.obs_callsign(self.callsign.get(), self.custom.get())
@@ -111,7 +177,7 @@ class App(ctk.CTk):
         self.warning.configure(text="Not 2–3 letters: will be used as typed, without _OBS" if warn and callsign else "")
 
     def apply(self):
-        selected = [path for var, path in self.checks if var.get()]
+        selected = self.selected()
         if not selected:
             self.status.configure(text="No files selected.")
             return
